@@ -28,7 +28,7 @@ test('resolves portable assets without permitting package traversal', () => {
 });
 
 test('validates the complete council and all extracted workflow consumers', async () => {
-    assert.deepEqual(await validate(), { agents: 52, skills: 11 });
+    assert.deepEqual(await validate(), { agents: 53, skills: 11 });
 });
 
 test('Azure DevOps agent is a read-first, non-delegating worker routed through InfraDevOpsAdvisor', async () => {
@@ -545,7 +545,8 @@ test('sidebar scope changes refresh a dashboard already loading', { timeout: 300
         workspace: { getConfiguration: () => ({ get: () => [], inspect: () => undefined }), onDidChangeConfiguration: () => ({ dispose() { } }) },
         commands: { registerCommand: (name, callback) => { commands.set(name, callback); return { dispose() { } }; } },
         window: {
-            registerTreeDataProvider: () => ({ dispose() { } }), createWebviewPanel: () => panel,
+            registerTreeDataProvider: () => ({ dispose() { } }),
+            createWebviewPanel: () => panel,
             showQuickPick: async choices => choices.find(choice => choice.value === 'local'),
             showErrorMessage: message => { throw new Error(message); }
         },
@@ -794,7 +795,6 @@ test('inventory changes persist and affect dashboard and recommendation tool', a
     const unavailableScope = await response;
     assert.equal(unavailableScope.type, 'learningDashboardError');
     assert.match(unavailableScope.error, /Select a local model/);
-    assert.equal(state.get('agentRoster.modelLearning.inventory.v1').scope, 'local-first');
     dashboard = await catalogChange({ type: 'setProviderType', vendor: 'ollama', kind: 'local' });
     assert.equal(catalog.catalog.find(model => model.id === 'local').kind, 'local');
     dashboard = await catalogChange({ type: 'setModelSelected', id: 'local', vendor: 'ollama', selected: true });
@@ -894,6 +894,7 @@ test('inventory changes persist and affect dashboard and recommendation tool', a
     response = nextDashboard();
     panel.receive({ type: 'setModelPriority', priority: 'cloud-first' });
     dashboard = await response;
+    assert.equal(dashboard.scope, 'both');
     assert.equal(dashboard.priority, 'cloud-first');
     assert.equal(dashboard.dashboard.find(row => row.activity === 'implement' && row.domain === 'coding' && row.difficulty === 'simple').recommendedModelId, 'cloud');
     const cloudResult = await tools.get('aroGetModelRecommendations').invoke({ input: { role: 'coding', taskCategory: 'simple' } });

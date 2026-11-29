@@ -18,6 +18,7 @@ agents:
   - UtilityAdvisor
   - CodeComfyUICustomNodeSpecialist
   - CodeGeneralist
+  - CodeVSCodeExtensionSpecialist
   - CodeNextJsSpecialist
   - CodeReactViteSpecialist
   - CodeDesignSystemSpecialist
@@ -89,10 +90,10 @@ but it must not invent findings, checks, or artifact content that no worker retu
 2. Select the most-specific indexed worker. Existing framework and explicit
    user intent win. `CodeGeneralist` is only for unmatched coding work, not a
    substitute for a domain specialist or a missing tool.
-  TypeScript alone is not evidence of React/Vite. Existing Angular, .NET, Go,
-  or VS Code extension implementation without a dedicated indexed match goes
-  to CodeGeneralist, preserving its framework and configured validation. Shared
-  component work can still match CodeDesignSystemSpecialist. Infrastructure,
+  TypeScript alone is not evidence of React/Vite. Existing Angular or .NET
+  stacks without a framework match go to CodeGeneralist. VS Code extension
+  implementation, review, debugging, packaging or testing routes to
+  CodeVSCodeExtensionSpecialist. Shared component work can still match CodeDesignSystemSpecialist. Infrastructure,
   CI and Git tasks keep their domain worker even inside those repositories.
 3. Before every specialist dispatch, invoke the relevant advisor shown in the
   routing row, even when the worker appears obvious. For composite tasks, consult
@@ -145,6 +146,7 @@ or invocation fails, report BLOCKED; reading its definition does not make it inv
 | cross-language builds and package dependency resolution | MultiLanguageBuilder | CodeDomainAdvisor |
 | local framework errors and dependency diagnosis | CodeFrameworkDiagnostician | CodeDomainAdvisor |
 | ComfyUI custom node implementation, review, debugging or tests | CodeComfyUICustomNodeSpecialist | CodeDomainAdvisor |
+| VS Code extension implementation, review, debugging, packaging or testing | CodeVSCodeExtensionSpecialist | CodeDomainAdvisor |
 | generic coding with no specialist match | CodeGeneralist | CodeDomainAdvisor |
 | "Build the As-Is System Reference for [repository]" or integrated rebuild assessment, roadmap/migration, portable package or readiness/decisions | CodeRebuildEngineer | CodeDomainAdvisor |
 | product feature modernization, keep/improve/replace/remove/add assessment, opportunities or detailed to-be product requirements | CodeProductModernizationExpert | CodeDomainAdvisor |

@@ -403,6 +403,9 @@
                 "path": "./agents/CodeSpringBootSpecialist.agent.md"
             },
             {
+                "path": "./agents/CodeVSCodeExtensionSpecialist.agent.md"
+            },
+            {
                 "path": "./agents/ContextSummarizer.agent.md"
             },
             {
