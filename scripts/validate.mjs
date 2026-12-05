@@ -37,8 +37,59 @@ async function filesUnder(directory) {
     return groups.flat();
 }
 
+// Local-harness dispatch contract: Aro alone holds the `agent` tool, its `agents`
+// allowlist names every other roster agent exactly once, and every allowlisted
+// worker has exactly one Embedded Routing Index row naming an allowlisted advisor.
+function routingIndex(body) {
+    const section = body.split(/^## Embedded Routing Index\r?$/m)[1]?.split(/^## /m)[0];
+    assert.ok(section, 'Aro: missing Embedded Routing Index');
+    const [header, separator = [], ...rows] = section.split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(line => line.startsWith('|'))
+        .map(line => line.replace(/^\||\|$/g, '').split('|').map(cell => cell.trim()));
+    assert.deepEqual(header, ['Selection Cue', 'Worker', 'Required Advisor'], 'Aro: routing index columns must be Selection Cue, Worker, Required Advisor');
+    assert.ok(separator.length === 3 && separator.every(cell => /^:?-+:?$/.test(cell)), 'Aro: malformed routing index separator');
+    return rows.map(row => {
+        assert.ok(row.length === 3 && row.every(Boolean), `Aro: malformed routing row: ${row.join(' | ')}`);
+        return { worker: row[1], advisor: row[2] };
+    });
+}
+
+function validateDispatcher(dispatcher, roster, extensionId) {
+    const { tools, agents: allowlist } = dispatcher.metadata;
+    const allowedTools = new Set([
+        'vscode/askQuestions',
+        'agent',
+        `${extensionId}/aroGetModelRecommendations`,
+        `${extensionId}/aroRecordModelOutcome`,
+        `${extensionId}/aroGetSkillProcedure`
+    ]);
+    assert.ok(tools.includes('agent'), 'Aro: missing agent tool required for Local-harness dispatch');
+    for (const tool of tools) {
+        assert.ok(allowedTools.has(tool), `Aro: tool is not on the Local-harness dispatcher allowlist: ${tool}`);
+    }
+    assert.ok(Array.isArray(allowlist), 'Aro: missing agents allowlist');
+    assert.deepEqual([...allowlist].sort(), roster, 'Dispatcher allowlist must match roster');
+    const advisors = roster.filter(name => name.endsWith('Advisor'));
+    const workers = roster.filter(name => !name.endsWith('Advisor'));
+    const routed = new Set();
+    const usedAdvisors = new Set();
+    for (const { worker, advisor } of routingIndex(dispatcher.body)) {
+        assert.ok(workers.includes(worker), `Routing row worker is not an allowlisted worker: ${worker}`);
+        assert.ok(advisors.includes(advisor), `${worker}: required advisor is not an allowlisted advisor: ${advisor}`);
+        assert.ok(!routed.has(worker), `Duplicate routing row: ${worker}`);
+        routed.add(worker);
+        usedAdvisors.add(advisor);
+    }
+    for (const name of workers) assert.ok(routed.has(name), `Missing routing row: ${name}`);
+    for (const name of advisors) assert.ok(usedAdvisors.has(name), `Advisor has no routing rows: ${name}`);
+}
+
 export async function validate(base = root) {
     const manifest = JSON.parse(await readFile(path.join(base, 'package.json'), 'utf8'));
+    assert.ok(typeof manifest.publisher === 'string' && manifest.publisher.trim(), 'package.json: missing publisher');
+    assert.ok(typeof manifest.name === 'string' && manifest.name.trim(), 'package.json: missing name');
+    const extensionId = `${manifest.publisher}.${manifest.name}`;
     const agentEntries = manifest.contributes.chatAgents;
     const skillEntries = manifest.contributes.chatSkills;
     assert.ok(agentEntries.length > 0, 'No agents contributed');
@@ -66,7 +117,7 @@ export async function validate(base = root) {
                 if (metadata.name.endsWith('Advisor')) assert.deepEqual(metadata.tools, [], `${metadata.name}: advisor must be tool-free`);
                 if (metadata.name !== 'Aro') {
                     assert.ok(!metadata.tools.some(tool => /^(agent|runSubagent)(\/|$)/.test(tool)), `${metadata.name}: nested delegation`);
-                    assert.ok(!metadata.agents || metadata.agents.length === 0, `${metadata.name}: worker allowlist`);
+                    assert.ok(metadata.agents === undefined || (Array.isArray(metadata.agents) && metadata.agents.length === 0), `${metadata.name}: worker allowlist must be absent or an empty array`);
                 }
                 if (metadata.model !== undefined) {
                     const models = Array.isArray(metadata.model) ? metadata.model : [metadata.model];
@@ -92,9 +143,7 @@ export async function validate(base = root) {
     }
     const dispatcher = agents.find(agent => agent.metadata.name === 'Aro');
     assert.ok(dispatcher, 'Missing Aro');
-    const expected = agents.filter(agent => agent !== dispatcher).map(agent => agent.metadata.name).sort();
-    assert.deepEqual([...dispatcher.metadata.agents].sort(), expected, 'Dispatcher allowlist must match roster');
-    for (const name of expected) assert.ok(dispatcher.body.includes(name), `Missing routing cue: ${name}`);
+    validateDispatcher(dispatcher, agents.filter(agent => agent !== dispatcher).map(agent => agent.metadata.name).sort(), extensionId);
     const extractions = JSON.parse(await readFile(path.join(base, 'scripts', 'extraction-map.json'), 'utf8'));
     for (const extraction of extractions) {
         assert.ok(skillNames.has(extraction.skill), `Unregistered extracted skill: ${extraction.skill}`);
