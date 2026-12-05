@@ -8,6 +8,10 @@
 
 Aro Agent Roster is a VS Code extension that registers a curated set of GitHub Copilot Chat agents and reusable skills. It contributes the definitions in `agents/` and `skills/` to Copilot Chat, adds the Aro model-learning view and tools, and does not run its own agent runtime. Copilot Chat runs the agents.
 
+## Supported Harness
+
+This repository is a VS Code Local-harness implementation. Copilot Chat runs the agents in local VS Code agent sessions, and Aro invokes advisors and specialists through the Local harness `agent` tool, limited by its `agents` allowlist. Native-Copilot compatibility is intentionally out of scope: agent definitions, routing, and validation are not designed or tested for native Copilot agent runtimes. See the [Local-harness dispatch contract](docs/agents.md#local-harness-dispatch-contract) for the contract and the rules the validator enforces.
+
 ## Get Started
 
 Open Copilot Chat, choose **Aro** agent, and describe what you need. For example:

@@ -11,6 +11,17 @@ Aro is the dispatcher. Advisors select a worker without tools; workers do not de
 
 Workers keep one skill-loading policy per consuming agent and load required skills from runtime-discovered locations, not paths guessed from the target workspace. Missing procedures return to Aro for resolution. Read-only assessment workers return complete content; Aro arranges advisor-selected documentation persistence and reconciles the writer receipt, reporting confirmed status and paths without reading back outputs or granting analysts edit tools.
 
+## Local-harness Dispatch Contract
+
+This roster targets the VS Code Local harness: Copilot Chat runs the agents in local VS Code agent sessions, and an agent invokes a subagent through the `agent` tool, limited by the `agents` allowlist in its frontmatter. Native-Copilot compatibility is out of scope; see [Supported Harness](../README.md#supported-harness).
+
+- Aro is the only agent that declares the `agent` tool. Advisors and workers never declare `agent` or `runSubagent`, so they cannot delegate.
+- Aro's `agents` allowlist lists every other registered roster agent exactly once: every advisor and every worker, with no wildcard (`*`), duplicate, self-reference, or unregistered name. Advisors and workers omit `agents` or declare an empty array; null and string values are invalid.
+- An allowlist entry makes an agent invocable; it does not authorize a call. Aro still consults the required advisor, accepts only a `MATCH` for a worker within the supplied candidates, and invokes that worker itself.
+- Every allowlisted worker has exactly one row in Aro's Embedded Routing Index (`Selection Cue | Worker | Required Advisor`). Each row names an allowlisted worker and an allowlisted advisor, and every advisor owns at least one row.
+- Advisors declare `tools: []`. Aro's tools are limited to `vscode/askQuestions`, `agent`, and the extension-prefixed `aroGetModelRecommendations`, `aroRecordModelOutcome`, and `aroGetSkillProcedure` tools. Worker tools such as `todo`, `edit`, `execute`, `read`, `search`, `web`, and namespaced specialist tools are invalid for Aro.
+- `npm run lint` runs `scripts/validate.mjs`, which enforces the frontmatter, allowlist, routing-index, and tool rules above; `test/validate.test.mjs` covers them with regression fixtures.
+
 ## Aro Routing
 
 Aro consults the relevant advisor before every specialist call, even when the right specialist seems obvious. If an advisor cannot recommend a valid worker, Aro corrects the candidate scope or asks for clarification; it does not skip advisor selection.

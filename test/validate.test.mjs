@@ -163,6 +163,13 @@ test('Aro resolves procedure gaps and owns persistence for read-only assessment 
     assert.match(worker.body, /return its skill name and failed lookup to Aro/);
 });
 
+const exampleRoute = '| example work | ExampleWorker | ExampleAdvisor |';
+
+function dispatcherFixture({ tools = '[agent]', agents = '[ExampleAdvisor, ExampleWorker]', header = '| Selection Cue | Worker | Required Advisor |', routes = [exampleRoute] } = {}) {
+    const allowlist = agents === null ? '' : `agents: ${agents}\n`;
+    return `---\nname: Aro\ndescription: Dispatch\ntools: ${tools}\n${allowlist}---\n## Embedded Routing Index\n\n${header}\n|---|---|---|\n${routes.map(route => `${route}\n`).join('')}`;
+}
+
 async function fixture(context) {
     const directory = await mkdtemp(path.join(os.tmpdir(), 'agent-roster-'));
     context.after(() => rm(directory, { recursive: true, force: true }));
@@ -170,21 +177,24 @@ async function fixture(context) {
         await mkdir(path.join(directory, folder), { recursive: true });
     }
     const manifest = {
+        publisher: 'ExamplePublisher',
+        name: 'example-extension',
         contributes: {
-            chatAgents: [{ path: './agents/Aro.agent.md' }, { path: './agents/ExampleAdvisor.agent.md' }],
+            chatAgents: [{ path: './agents/Aro.agent.md' }, { path: './agents/ExampleAdvisor.agent.md' }, { path: './agents/ExampleWorker.agent.md' }],
             chatSkills: [{ path: './skills/sample/SKILL.md' }]
         }
     };
     await writeFile(path.join(directory, 'package.json'), JSON.stringify(manifest));
     await writeFile(path.join(directory, 'scripts/extraction-map.json'), '[]');
-    await writeFile(path.join(directory, 'agents/Aro.agent.md'), '---\nname: Aro\ndescription: Dispatch\ntools: [agent]\nagents: [ExampleAdvisor]\n---\nRoute to ExampleAdvisor.\n');
+    await writeFile(path.join(directory, 'agents/Aro.agent.md'), dispatcherFixture());
     await writeFile(path.join(directory, 'agents/ExampleAdvisor.agent.md'), '---\nname: ExampleAdvisor\ndescription: Select\ntools: []\n---\nChoose a worker.\n');
+    await writeFile(path.join(directory, 'agents/ExampleWorker.agent.md'), '---\nname: ExampleWorker\ndescription: Work\ntools: [read]\n---\nDo the work.\n');
     await writeFile(path.join(directory, 'skills/sample/SKILL.md'), '---\nname: sample\ndescription: Use for tests\n---\nRun a test.\n');
     return directory;
 }
 
 test('accepts a complete minimal extension fixture', async context => {
-    assert.deepEqual(await validate(await fixture(context)), { agents: 2, skills: 1 });
+    assert.deepEqual(await validate(await fixture(context)), { agents: 3, skills: 1 });
 });
 
 test('rejects broken bundled skill links', async context => {
@@ -215,7 +225,7 @@ test('requires agent-level discovery and recovery guidance for extracted skills'
         await assert.rejects(validate(directory), error);
     }
     await writeFile(filename, `${original}\n${reference}\n\n## Skill Loading\n${guidance.join(' ')}\n`);
-    assert.deepEqual(await validate(directory), { agents: 2, skills: 1 });
+    assert.deepEqual(await validate(directory), { agents: 3, skills: 1 });
     await writeFile(filename, `${original}\n${reference}\n\n## Skill Loading\n${guidance.join(' ')}\n\n## Skill Loading\nRepeated policy.\n`);
     await assert.rejects(validate(directory), /exactly one skill-loading policy/);
 });
@@ -248,6 +258,134 @@ test('rejects references to skills missing from the extraction registry', async 
     const directory = await fixture(context);
     await writeFile(path.join(directory, 'scripts/extraction-map.json'), '[{"skill":"missing","agents":["ExampleAdvisor"],"sections":[]}]');
     await assert.rejects(validate(directory), /Unregistered extracted skill/);
+});
+
+test('rejects a dispatcher without the Local-harness agent tool or with worker tools', async context => {
+    const directory = await fixture(context);
+    const filename = path.join(directory, 'agents/Aro.agent.md');
+    for (const tools of ['[]', '[vscode/askQuestions]']) {
+        await writeFile(filename, dispatcherFixture({ tools }));
+        await assert.rejects(validate(directory), /missing agent tool/);
+    }
+    for (const tool of [
+        'todo',
+        'edit',
+        'execute',
+        'read',
+        'read/readFile',
+        'search',
+        'web/fetch',
+        'aroGetModelRecommendations',
+        'OtherPublisher.example-extension/aroGetModelRecommendations',
+        'ExamplePublisher.other-extension/aroRecordModelOutcome'
+    ]) {
+        await writeFile(filename, dispatcherFixture({ tools: `[agent, ${tool}]` }));
+        await assert.rejects(validate(directory), /Local-harness dispatcher allowlist/);
+    }
+});
+
+test('accepts only the documented Local-harness dispatcher tool allowlist', async context => {
+    const directory = await fixture(context);
+    const filename = path.join(directory, 'agents/Aro.agent.md');
+    const tools = '[vscode/askQuestions, agent, ExamplePublisher.example-extension/aroGetModelRecommendations, ExamplePublisher.example-extension/aroRecordModelOutcome, ExamplePublisher.example-extension/aroGetSkillProcedure]';
+    await writeFile(filename, dispatcherFixture({ tools }));
+    assert.deepEqual(await validate(directory), { agents: 3, skills: 1 });
+});
+
+test('rejects string or null agents metadata on workers and advisors', async context => {
+    const directory = await fixture(context);
+    const advisor = path.join(directory, 'agents/ExampleAdvisor.agent.md');
+    const worker = path.join(directory, 'agents/ExampleWorker.agent.md');
+    for (const agents of ['""', '"ExampleWorker"', '"*"', 'null', '{}']) {
+        await writeFile(advisor, `---\nname: ExampleAdvisor\ndescription: Test\ntools: []\nagents: ${agents}\n---\nTest.\n`);
+        await assert.rejects(validate(directory), /ExampleAdvisor: worker allowlist must be absent or an empty array/);
+        await writeFile(advisor, '---\nname: ExampleAdvisor\ndescription: Select\ntools: []\n---\nChoose a worker.\n');
+    }
+    for (const agents of ['""', '"ExampleWorker"', '"*"', 'null', '{}']) {
+        await writeFile(worker, `---\nname: ExampleWorker\ndescription: Test\ntools: [read]\nagents: ${agents}\n---\nTest.\n`);
+        await assert.rejects(validate(directory), /ExampleWorker: worker allowlist must be absent or an empty array/);
+        await writeFile(worker, '---\nname: ExampleWorker\ndescription: Work\ntools: [read]\n---\nDo the work.\n');
+    }
+});
+
+test('rejects an inexact dispatcher allowlist', async context => {
+    const directory = await fixture(context);
+    const filename = path.join(directory, 'agents/Aro.agent.md');
+    for (const agents of [null, '"*"', '["*"]', '[ExampleAdvisor, ExampleWorker, "*"]', '[ExampleAdvisor, ExampleWorker, ExampleWorker]', '[ExampleAdvisor, ExampleWorker, Aro]', '[ExampleAdvisor, ExampleWorker, Unregistered]', '[ExampleWorker]']) {
+        await writeFile(filename, dispatcherFixture({ agents }));
+        await assert.rejects(validate(directory), /allowlist/, String(agents));
+    }
+});
+
+test('rejects routing rows that bypass the allowlist or required advisors', async context => {
+    const directory = await fixture(context);
+    const filename = path.join(directory, 'agents/Aro.agent.md');
+    for (const [routes, error] of [
+        [[exampleRoute, '| other work | Unregistered | ExampleAdvisor |'], /not an allowlisted worker: Unregistered/],
+        [[exampleRoute, '| selection | ExampleAdvisor | ExampleAdvisor |'], /not an allowlisted worker: ExampleAdvisor/],
+        [['| example work | ExampleWorker | ExampleWorker |'], /not an allowlisted advisor: ExampleWorker/],
+        [['| example work | ExampleWorker | OtherAdvisor |'], /not an allowlisted advisor: OtherAdvisor/],
+        [[exampleRoute, '| repeated work | ExampleWorker | ExampleAdvisor |'], /Duplicate routing row: ExampleWorker/],
+        [['| example work | ExampleWorker |'], /malformed routing row/],
+        [[], /Missing routing row: ExampleWorker/]
+    ]) {
+        await writeFile(filename, dispatcherFixture({ routes }));
+        await assert.rejects(validate(directory), error);
+    }
+    await writeFile(filename, dispatcherFixture({ header: '| Selection Cue | Worker | Optional Advisor |' }));
+    await assert.rejects(validate(directory), /routing index columns/);
+    await writeFile(filename, '---\nname: Aro\ndescription: Dispatch\ntools: [agent]\nagents: [ExampleAdvisor, ExampleWorker]\n---\nRoute ExampleWorker through ExampleAdvisor.\n');
+    await assert.rejects(validate(directory), /missing Embedded Routing Index/);
+});
+
+test('rejects an allowlisted advisor that owns no routing rows', async context => {
+    const directory = await fixture(context);
+    const manifestFile = path.join(directory, 'package.json');
+    const manifest = JSON.parse(await readFile(manifestFile, 'utf8'));
+    manifest.contributes.chatAgents.push({ path: './agents/OtherAdvisor.agent.md' });
+    await writeFile(manifestFile, JSON.stringify(manifest));
+    await writeFile(path.join(directory, 'agents/OtherAdvisor.agent.md'), '---\nname: OtherAdvisor\ndescription: Select\ntools: []\n---\nChoose a worker.\n');
+    await writeFile(path.join(directory, 'agents/Aro.agent.md'), dispatcherFixture({ agents: '[ExampleAdvisor, ExampleWorker, OtherAdvisor]' }));
+    await assert.rejects(validate(directory), /Advisor has no routing rows: OtherAdvisor/);
+});
+
+test('rejects advisor tools and delegation outside the dispatcher', async context => {
+    const directory = await fixture(context);
+    const advisor = path.join(directory, 'agents/ExampleAdvisor.agent.md');
+    const worker = path.join(directory, 'agents/ExampleWorker.agent.md');
+    await writeFile(advisor, '---\nname: ExampleAdvisor\ndescription: Select\n---\nChoose a worker.\n');
+    await assert.rejects(validate(directory), /ExampleAdvisor\.agent\.md: missing tool restrictions/);
+    for (const tools of ['[agent]', '[read]', '[vscode/askQuestions]']) {
+        await writeFile(advisor, `---\nname: ExampleAdvisor\ndescription: Select\ntools: ${tools}\n---\nChoose a worker.\n`);
+        await assert.rejects(validate(directory), /ExampleAdvisor: advisor must be tool-free/);
+    }
+    await writeFile(advisor, '---\nname: ExampleAdvisor\ndescription: Select\ntools: []\nagents: [ExampleWorker]\n---\nChoose a worker.\n');
+    await assert.rejects(validate(directory), /ExampleAdvisor: worker allowlist/);
+    await writeFile(advisor, '---\nname: ExampleAdvisor\ndescription: Select\ntools: []\nagents: []\n---\nChoose a worker.\n');
+    for (const tools of ['[agent]', '[runSubagent]', '[read, agent/runSubagent]']) {
+        await writeFile(worker, `---\nname: ExampleWorker\ndescription: Work\ntools: ${tools}\n---\nDo the work.\n`);
+        await assert.rejects(validate(directory), /ExampleWorker: nested delegation/);
+    }
+    await writeFile(worker, '---\nname: ExampleWorker\ndescription: Work\ntools: [read]\nagents: [ExampleAdvisor]\n---\nDo the work.\n');
+    await assert.rejects(validate(directory), /ExampleWorker: worker allowlist/);
+    await writeFile(worker, '---\nname: ExampleWorker\ndescription: Work\ntools: [read]\nagents: []\n---\nDo the work.\n');
+    assert.deepEqual(await validate(directory), { agents: 3, skills: 1 });
+});
+
+test('README and agent catalog state the Local-harness scope and dispatch contract', async () => {
+    const readme = await readFile(path.join(root, 'README.md'), 'utf8');
+    const catalog = await readFile(path.join(root, 'docs/agents.md'), 'utf8');
+    assert.match(readme, /^## Supported Harness\r?$/m);
+    assert.match(readme, /This repository is a VS Code Local-harness implementation/);
+    assert.match(readme, /Native-Copilot compatibility is intentionally out of scope/);
+    assert.match(readme, /\]\(docs\/agents\.md#local-harness-dispatch-contract\)/);
+    const contract = catalog.split(/^## Local-harness Dispatch Contract\r?$/m)[1]?.split(/^## /m)[0];
+    assert.ok(contract, 'docs/agents.md: missing Local-harness Dispatch Contract');
+    assert.match(contract, /Aro is the only agent that declares the `agent` tool/);
+    assert.match(contract, /lists every other registered roster agent exactly once/);
+    assert.match(contract, /no wildcard \(`\*`\)/);
+    assert.match(contract, /Advisors declare `tools: \[\]`/);
+    assert.match(contract, /\]\(\.\.\/README\.md#supported-harness\)/);
 });
 
 test('Aro model learning is automatic, persistent, and has no manual benchmark UI', async () => {
