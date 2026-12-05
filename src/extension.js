@@ -500,6 +500,7 @@ function activate(context) {
     }));
 }
 
+// Native VS Code routing controls execution; these tools only supply recommendations and record evidence for the requested (not resolved) model.
 function registerModelLearningTools(context) {
     const readTool = vscode.lm.registerTool('aroGetModelRecommendations', {
         prepareInvocation({ input }) {

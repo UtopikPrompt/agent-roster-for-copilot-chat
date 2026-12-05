@@ -140,11 +140,10 @@ test('Aro learns model outcomes by contextual activity, domain, and difficulty',
     assert.match(modelSelection, /Never retry a potentially mutating worker unless evidence shows it did not\s+start/);
     assert.match(modelSelection, /Valid JSON, an allowlisted name, or a worker's later result alone is\s+not proof/);
     assert.match(modelSelection, /Do not\s+score routing mistakes,\s+missing input,\s+unsupported models, tool failures/);
-    assert.ok(modelSelection.includes('Claude Haiku 5.5 (copilot)'));
-    assert.ok(modelSelection.includes('clear, bounded'));
-    assert.ok(modelSelection.includes('low-risk'));
-    assert.ok(modelSelection.includes('Claude Sonnet 5.5 (copilot)'));
-    assert.ok(modelSelection.includes('materially complex'));
+    assert.doesNotMatch(modelSelection, /Haiku|Sonnet/);
+    assert.match(modelSelection, /choose only from the returned eligible candidates/);
+    assert.match(modelSelection, /Do not name,\s+request, or prefer a fixed model that the tool did not return/);
+    assert.match(modelSelection, /The returned ID is the requested model, not proof of runtime resolution/);
 });
 
 test('Aro resolves procedure gaps and owns persistence for read-only assessment workers', async () => {

@@ -278,9 +278,6 @@ function compactModelRecommendations(result) {
     for (const kind of ['local', 'cloud']) {
         add(eligible.find(candidate => candidate.kind === kind && candidate.selectionMode === 'learned'));
     }
-    for (const modelArgument of ['Claude Haiku 5.5 (copilot)', 'Claude Sonnet 5.5 (copilot)']) {
-        add(eligible.find(candidate => candidate.modelArgument === modelArgument));
-    }
     const rank = new Map(eligible.map((candidate, index) => [candidate, index]));
     selected.sort((left, right) => rank.get(left) - rank.get(right));
     if (recommendedCandidate) selected.unshift(...selected.splice(selected.indexOf(recommendedCandidate), 1));

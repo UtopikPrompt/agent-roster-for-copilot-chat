@@ -22,7 +22,7 @@ test('fallback exclusions distinguish an exact model from a whole provider', () 
     assert.throws(() => excludeUnavailableModels(models, { excludedModels: [{ id: 'shared' }] }), /model ID and vendor/);
 });
 
-test('compact recommendations retain the winner, learned and configured fallbacks without returning the full inventory', () => {
+test('compact recommendations retain the winner and learned candidates without returning the full inventory', () => {
     const models = Array.from({ length: 60 }, (_, index) => ({
         id: `local-${index}`, name: `Local ${index}`, vendor: 'ollama', inputCost: 0, outputCost: 0
     }));
@@ -43,8 +43,8 @@ test('compact recommendations retain the winner, learned and configured fallback
     assert.equal(compact.recommendedModelId, result.recommendedModelId);
     assert.equal(compact.candidates[0].id, result.recommendedModelId);
     assert.ok(compact.candidates.some(candidate => candidate.id === 'local-59'));
-    assert.ok(compact.candidates.some(candidate => candidate.id === 'haiku'));
-    assert.ok(compact.candidates.some(candidate => candidate.id === 'sonnet'));
+    assert.ok(compact.candidates.some(candidate => candidate.kind === 'cloud'), 'cross-scope candidate is retained');
+    assert.equal(compact.candidates.some(candidate => candidate.id === 'sonnet'), false, 'no fixed model name is forced into the shortlist');
     assert.equal(compact.candidates.some(candidate => candidate.id === 'unpriced'), false);
     assert.ok(compact.candidates.length <= 8);
     assert.equal(compact.eligibleCount, 62);
@@ -447,10 +447,12 @@ test('local capability tiers limit task eligibility and require explicit ratings
 });
 
 test('contextual outcomes retain verified metadata without storing prompt content', () => {
-    const legacy = { schemaVersion: 1, records: [{
-        role: 'coding', taskCategory: 'simple', modelId: 'old', outcome: 'success',
-        evidenceCode: 'acceptance_passed', recordedAt: '2026-01-01T00:00:00.000Z'
-    }] };
+    const legacy = {
+        schemaVersion: 1, records: [{
+            role: 'coding', taskCategory: 'simple', modelId: 'old', outcome: 'success',
+            evidenceCode: 'acceptance_passed', recordedAt: '2026-01-01T00:00:00.000Z'
+        }]
+    };
     const scorecard = recordOutcome(legacy, {
         activity: 'advise', domain: 'coding', difficulty: 'standard', agent: 'CodeDomainAdvisor',
         modelId: 'model-a', callId: 'opaque-call-id', outcome: 'success', evidenceCode: 'acceptance_passed',
@@ -518,10 +520,12 @@ test('contextual recommendations pool related evidence and expose its source', (
 });
 
 test('legacy scorecards contribute only low-weight pooled evidence', () => {
-    const scorecard = normalizeScorecard({ schemaVersion: 1, records: [{
-        role: 'coding', taskCategory: 'simple', modelId: 'legacy-model', outcome: 'success',
-        evidenceCode: 'acceptance_passed', recordedAt: '2026-01-01T00:00:00.000Z'
-    }] });
+    const scorecard = normalizeScorecard({
+        schemaVersion: 1, records: [{
+            role: 'coding', taskCategory: 'simple', modelId: 'legacy-model', outcome: 'success',
+            evidenceCode: 'acceptance_passed', recordedAt: '2026-01-01T00:00:00.000Z'
+        }]
+    });
     const dashboard = getContextualLearningDashboard(scorecard, [
         { id: 'legacy-model', name: 'Legacy', vendor: 'copilot', inputCost: 10, outputCost: 50 }
     ], getPricing);
@@ -534,10 +538,12 @@ test('legacy scorecards contribute only low-weight pooled evidence', () => {
 });
 
 test('legacy GitHub workflow records migrate to the Documentation and Governance domain', () => {
-    const scorecard = normalizeScorecard({ schemaVersion: 2, records: [{
-        activity: 'operate', domain: 'github-workflow', difficulty: 'standard', modelId: 'legacy',
-        outcome: 'success', evidenceCode: 'acceptance_passed', recordedAt: '2026-01-01T00:00:00.000Z'
-    }] });
+    const scorecard = normalizeScorecard({
+        schemaVersion: 2, records: [{
+            activity: 'operate', domain: 'github-workflow', difficulty: 'standard', modelId: 'legacy',
+            outcome: 'success', evidenceCode: 'acceptance_passed', recordedAt: '2026-01-01T00:00:00.000Z'
+        }]
+    });
 
     assert.equal(scorecard.records.length, 1);
     assert.equal(scorecard.records[0].domain, 'documentation-governance');
@@ -582,7 +588,7 @@ test('pinned model for advisors is persisted', () => {
     const context = { globalState: { get: () => ({ modelId: 'test-model', vendor: 'test-vendor' }) } };
     const result = advisorPinning.getAdvisorPinnedModel(context);
     assert.deepEqual(result, { modelId: 'test-model', vendor: 'test-vendor' });
-    
+
     // Test fallback to null if no pinned model
     context.globalState.get = () => null;
     assert.strictEqual(advisorPinning.getAdvisorPinnedModel(context), null);
@@ -590,15 +596,15 @@ test('pinned model for advisors is persisted', () => {
 
 test('pinned model precedence in model recommendations', () => {
     const context = { globalState: { get: () => ({ modelId: 'pinned-model', vendor: 'test-vendor' }) } };
-    
+
     const models = [
         { id: 'pinned-model', vendor: 'test-vendor', name: 'Pinned Model', inputCost: 0, outputCost: 0 },
         { id: 'other-model', vendor: 'other-vendor', name: 'Other Model', inputCost: 10, outputCost: 50 }
     ];
-    
+
     const policy = { scope: 'both', localModelVendors: [], classifications: {}, providerTypes: {}, selections: {} };
     const taskContext = { activity: 'advise', domain: 'coding', difficulty: 'simple' };
-    
+
     const filteredModels = advisorPinning.getAdvisorFilteredModels(context, models, policy, taskContext);
     assert.strictEqual(filteredModels.length, 1);
     assert.strictEqual(filteredModels[0].id, 'pinned-model');
@@ -606,14 +612,14 @@ test('pinned model precedence in model recommendations', () => {
 
 test('fallback to learned recommendations when pinned model is unavailable', () => {
     const context = { globalState: { get: () => ({ modelId: 'unavailable-model', vendor: 'test-vendor' }) } };
-    
+
     const models = [
         { id: 'other-model', vendor: 'other-vendor', name: 'Other Model', inputCost: 10, outputCost: 50 }
     ];
-    
+
     const policy = { scope: 'both', localModelVendors: [], classifications: {}, providerTypes: {}, selections: {} };
     const taskContext = { activity: 'advise', domain: 'coding', difficulty: 'simple' };
-    
+
     const filteredModels = advisorPinning.getAdvisorFilteredModels(context, models, policy, taskContext);
     assert.strictEqual(filteredModels.length, 1);
     assert.strictEqual(filteredModels[0].id, 'other-model');

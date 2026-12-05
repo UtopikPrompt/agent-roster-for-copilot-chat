@@ -256,9 +256,9 @@ advisor in its routing row; advisor ownership is defined below.
   authorization, policy, invalid input, or user-denied actions as provider
   failures. Never record provider, quota, tool, or environment failures as
   model-quality outcomes.
-- For an unlearned category, use `Claude Haiku 5.5 (copilot)` for clear, bounded,
-  low-risk work; use `Claude Sonnet 5.5 (copilot)` for materially complex,
-  multi-source synthesis or design when the exact IDs are available. This is a
+- For an unlearned category, choose only from the returned eligible candidates,
+  in their returned order, within the returned scope and priority. Do not name,
+  request, or prefer a fixed model that the tool did not return. This is a
   provisional fallback, not a measured superiority claim; do not choose premium
   solely by domain name.
 - After the advisor or specialist returns, compare its result with the call's explicit

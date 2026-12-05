@@ -43,6 +43,8 @@ Aro is the intended starting point. It does not do specialist work itself. For e
 
 Open the **Agent Roster** activity-bar view and select **Open Aro Learning** to see price-aware recommendations by specialist role and task type. A contextual UCB-style policy balances observed outcomes, conservative exploration, and model price. Aro records outcomes only after checking explicit acceptance criteria; ambiguous failures do not count against a model. Exploration is limited to low-risk simple or standard tasks. The scorecard is stored in this VS Code profile and contains no prompts or responses. Aro can request the recommended subagent model when the runtime accepts its exact ID; actual model resolution may not be observable. Rates use native metadata when available and a dated snapshot fallback otherwise. This updates recommendations, not model weights or training data.
 
+Native VS Code agent routing controls execution: which agent or subagent runs and which model the runtime actually resolves. The learning tools (`aroGetModelRecommendations` and `aroRecordModelOutcome`) control only evidence and recommendations. A requested model is not necessarily the resolved model, and outcome records attribute results to the requested model ID, not to a verified runtime model or subagent identity.
+
 <p align="center">
 	<img src="assets/aro-learning-dashboard.png" alt="Aro Recommendations view showing Domain and Activity filters, a manual model choice with its learned suggestion, and illustrative outcomes" width="800">
 </p>
@@ -53,7 +55,7 @@ Open the **Agent Roster** activity-bar view and select **Open Aro Learning** to 
 
 Both screenshots use illustrative models, rates, and outcomes.
 
-Recommendation scoring considers the full eligible inventory, but the tool returns a bounded shortlist to reduce chat context. The shortlist includes the top candidates and eligible provider, learned, and configured Copilot fallbacks where available; its truncation flag indicates when other eligible candidates were omitted.
+Recommendation scoring considers the full eligible inventory, but the tool returns a bounded shortlist to reduce chat context. The shortlist includes the top candidates and eligible cross-scope and learned candidates where available, drawn only from the runtime-discovered eligible inventory; no fixed model names are added. Its truncation flag indicates when other eligible candidates were omitted.
 
 Aro selects models automatically and separately for advisor and specialist calls, without inspecting or changing the user's chat model. Advisor recommendations appear in the table by task type; there is no manual advisor-model selector. For confirmed provider or model availability failures, Aro can requery with temporary exclusions and make at most three subagent attempts within the configured scope and priority. Provider failures are not scored as model-quality failures, and operations with uncertain side effects are not repeated. Advisor routing outcomes are recorded only when correctness can be independently verified. Fallback depends on the runtime exposing enough failure detail; a VS Code vendor ID is not proof of a separate credit pool.
 
